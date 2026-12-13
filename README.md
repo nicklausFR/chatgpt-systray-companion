@@ -6,12 +6,6 @@ Built with Python and PySide6, it connects to the standalone Codex app-server vi
 
 [Windows releases](https://github.com/nicklausFR/chatgpt-systray-companion/releases) · [Codex CLI setup](https://learn.chatgpt.com/docs/cli)
 
-## What’s new
-
-- Add details while ChatGPT is replying, or answer follow-up questions directly in the chat.
-- Paste a direct image link to attach the image when you send your message. WebP is supported.
-- Choose Fast mode on supported models and schedule Codex CLI update checks.
-
 ## Screenshots
 
 <table>
@@ -22,13 +16,16 @@ Built with Python and PySide6, it connects to the standalone Codex app-server vi
   </tr>
 </table>
 
-## Runtime
+## Features
 
-- Markdown chat with image previews and image, PDF, DOCX, and text attachments.
-- Searchable local JSON history with dated chat branches, one row per exchange, and archived files. Restoring a chat seeds a new Codex thread with the saved context.
-- Per-chat workspace with `inputs/` for originals and `exports/` for generated files. Codex turns use `workspace-write`.
-- Account, model, and reasoning controls below the composer. The account menu reads remaining quotas and reset times via `account/rateLimits/read`.
-- **Continue in Codex** opens a desktop chat draft with a reference to the local transcript and files.
+- **System tray integration** — Compact, resizable window with optional always-on-top mode.
+- **Conversations** — Markdown rendering, interactive questions and real-time clarifications.
+- **Files and images** — Attach documents, paste images and download generated files.
+- **Local history** — Search, restore and manage previous conversations.
+- **Model selection** — Adjustable reasoning levels and Fast mode.
+- **Account** — ChatGPT sign-in and usage quota monitoring.
+- **Customization** — Custom instructions, light and dark themes, English and French interfaces.
+- **Codex integration** — Continue conversations in Codex and manage CLI updates.
 
 ## Run from source
 
