@@ -36,6 +36,26 @@ def prompt_preview(data: dict) -> str:
     return " ".join(data["prompt"][:500].split()) or attachment_names(data)
 
 
+def clarifications(data: dict) -> list[str]:
+    messages = data.get("clarifications")
+    return [text for text in messages if isinstance(text, str)] if isinstance(messages, list) else []
+
+
+def response_sections(data: dict) -> list[tuple[int, str]]:
+    sections = data.get("response_sections")
+    if not isinstance(sections, list):
+        return []
+    return [(entry[0], entry[1]) for entry in sections if isinstance(entry, list) and len(entry) == 2
+            and type(entry[0]) is int and entry[0] >= 0 and isinstance(entry[1], str)]
+
+
+def clarification_breaks(data: dict) -> set[int]:
+    breaks = data.get("clarification_breaks")
+    if isinstance(breaks, list):
+        return {number for number in breaks if type(number) is int and number > 0}
+    return {number + 1 for number, text in response_sections(data) if parse_response(text).markdown}
+
+
 def attachment_names(data: dict) -> str:
     attachments = data.get("attachments")
     if not isinstance(attachments, list):
@@ -83,12 +103,30 @@ class HistoryTurn:
         write_bytes(self.path / "turn.json", (text.encode("utf-8"),))
         self.data = data
 
-    def checkpoint(self, response: str) -> None:
-        if response != self.data["response"]:
-            self._save(dict(self.data, response=response))
+    def _response_data(self, response: str, sections: list[tuple[int, str]] | None) -> dict:
+        data = dict(self.data, response=response)
+        if sections:
+            data["response_sections"] = [list(section) for section in sections]
+        return data
 
-    def finish(self, response: str, status: str, error: str = "") -> None:
-        self._save(dict(self.data, response=response, status=status, error=error))
+    def checkpoint(self, response: str, *, sections: list[tuple[int, str]] | None = None) -> None:
+        data = self._response_data(response, sections)
+        if data != self.data:
+            self._save(data)
+
+    def add_clarification(self, text: str, *, sections: list[tuple[int, str]] | None = None,
+                          after_answer: bool = False) -> None:
+        response = sections[-1][1] if sections else self.data["response"]
+        data = self._response_data(response, sections)
+        messages = [*clarifications(data), text]
+        breaks = clarification_breaks(self.data)
+        if after_answer:
+            breaks.add(len(messages))
+        self._save(dict(data, clarifications=messages, clarification_breaks=sorted(breaks)))
+
+    def finish(self, response: str, status: str, error: str = "", *, sections: list[tuple[int, str]] | None = None) -> None:
+        data = self._response_data(response, sections)
+        self._save(dict(data, status=status, error=error))
         target = self.path / "exports"
         if target.is_dir():
             shutil.rmtree(target)
@@ -166,9 +204,10 @@ class HistoryChat:
         context = []
         for turn in self.turns:
             data = turn.data
+            sections = response_sections(data) or [(0, data["response"])]
             entry = {
-                "user": data["prompt"],
-                "assistant": parse_response(data["response"]).markdown,
+                "user": "\n\n".join(filter(None, [data["prompt"], *clarifications(data)])),
+                "assistant": "\n\n".join(filter(None, [parse_response(text).markdown for _number, text in sections])),
                 "attachments": [name for name, _detail in data["attachments"]],
             }
             if include_files:
@@ -218,7 +257,13 @@ class ConversationHistory:
                 if cancelled.is_set():
                     return results
                 response = data.get("response")
-                text = search_text("\n".join((data["prompt"], response if isinstance(response, str) else "", attachment_names(data))))
+                sections = response_sections(data)
+                replies = [reply for _number, reply in sections]
+                if not replies and isinstance(response, str):
+                    replies = [response]
+                text = search_text("\n".join([
+                    data["prompt"], *clarifications(data), *replies, attachment_names(data),
+                ]))
                 if all(term in text for term in terms):
                     matches.append(HistoryExchange(turn, prompt_preview(data)))
             if matches:

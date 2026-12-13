@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPlainTextEdit
 
 import app
+import windows_startup
 from codex_check import CodexProbe
 from scroll_fade import ScrollFade
 
@@ -27,6 +28,42 @@ def wait_for(predicate, seconds=3):
         QTest.qWait(10)
     if not predicate():
         raise AssertionError("Le signal attendu n'est pas arrivé.")
+
+
+class WindowsLauncherTests(unittest.TestCase):
+    def test_launch_activates_the_pending_build_before_starting_companion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "companion.exe"
+            pending = windows_startup.pending_executable(executable)
+            executable.write_bytes(b"old build")
+            pending.write_bytes(b"new build")
+
+            def launch(command, *, cwd):
+                self.assertEqual(executable.read_bytes(), b"new build")
+                self.assertFalse(pending.exists())
+                self.assertEqual(command, [str(executable), "--show"])
+                self.assertEqual(cwd, executable.parent)
+
+            with patch.object(windows_startup, "STARTUP_EXECUTABLE", executable), patch.object(sys, "argv", ["launcher", "--show"]):
+                with patch.object(windows_startup.subprocess, "Popen", side_effect=launch) as start:
+                    windows_startup.main()
+            start.assert_called_once()
+
+    def test_locked_executable_keeps_the_update_for_the_next_launch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "companion.exe"
+            pending = windows_startup.pending_executable(executable)
+            executable.write_bytes(b"old build")
+            pending.write_bytes(b"new build")
+
+            with patch.object(windows_startup.os, "replace", side_effect=PermissionError):
+                self.assertFalse(windows_startup.activate_pending_executable(executable))
+            self.assertEqual(executable.read_bytes(), b"old build")
+            self.assertEqual(pending.read_bytes(), b"new build")
+            self.assertTrue(windows_startup.activate_pending_executable(executable))
+            self.assertTrue(windows_startup.activate_pending_executable(executable))
+            self.assertEqual(executable.read_bytes(), b"new build")
+            self.assertFalse(pending.exists())
 
 
 class StartupTests(unittest.TestCase):
@@ -97,9 +134,12 @@ class StartupTests(unittest.TestCase):
         account = {"type": "chatgpt", "name": "Camille Exemple", "email": "person@example.test", "planType": "plus"}
         with patch.object(client, "state", return_value=QProcess.Running), patch.object(client, "_write") as write:
             client._account_response({"account": account})
-        self.assertEqual(window.account_button.text(), "Camille Exemple  ▾")
-        self.assertEqual(window.account_action.text(), "Camille Exemple · plus")
+        self.assertEqual(window.account_button.text(), "person@example.test")
+        self.assertEqual(window.account_button.accessibleName(), "person@example.test")
+        self.assertEqual(window.account_action.text(), "person@example.test · plus")
         self.assertEqual(window.quota_actions[0].text(), "Chargement des quotas…")
+        icon_size = window.account_button.iconSize()
+        pending_icon = window.account_button.icon().pixmap(icon_size).toImage()
         request = next(call.args[0] for call in write.call_args_list if call.args[0]["method"] == "account/rateLimits/read")
         codex = {"limitId": "codex", "primary": {"windowDurationMins": 300, "usedPercent": 24, "resetsAt": 1795806000},
                  "secondary": {"windowDurationMins": 10080, "usedPercent": 11}}
@@ -111,11 +151,21 @@ class StartupTests(unittest.TestCase):
         self.assertIn("5 h · 76 % restants · Réinitialisation le ", first)
         self.assertEqual(second, "7 j · 89 % restants")
         self.assertEqual(extra, "Extra · Quota principal · 0 % restants")
+        self.assertIn("person@example.test", window.account_button.toolTip())
+        self.assertIn(first, window.account_button.toolTip())
+        self.assertIn(second, window.account_button.accessibleDescription())
+        quota_icon = window.account_button.icon().pixmap(icon_size).toImage()
+        self.assertNotEqual(quota_icon, pending_icon)
         client._handle_message({"method": "account/rateLimits/updated", "params": {"rateLimits": {
             "limitId": "codex", "primary": {"windowDurationMins": 300, "usedPercent": 40},
         }}})
         self.assertEqual([action.text() for action in window.quota_actions],
                          ["5 h · 60 % restants", second, extra])
+        self.assertIn("5 h · 60 % restants", window.account_button.toolTip())
+        self.assertNotEqual(window.account_button.icon().pixmap(icon_size).toImage(), quota_icon)
+        client._account_response({"account": None, "requiresOpenaiAuth": True})
+        self.assertNotIn("restants", window.account_button.toolTip())
+        self.assertFalse(window.quota_actions)
 
     def test_quota_failures_and_late_replies_do_not_interrupt_login_or_show_another_account(self):
         window = self.window()
@@ -126,7 +176,8 @@ class StartupTests(unittest.TestCase):
             client._handle_message({"method": "account/updated", "params": {"authMode": "chatgpt"}})
             client._account_response({"account": {"type": "chatgpt", "email": "second@example.test"}})
             second = write.call_args.args[0]["id"]
-        self.assertEqual(window.account_button.text(), "second@example.test  ▾")
+        self.assertEqual(window.account_button.text(), "second@example.test")
+        self.assertEqual(window.account_action.text(), "second@example.test")
         client._handle_message({"id": first, "result": {"rateLimits": {"primary": {"usedPercent": 10}}}})
         self.assertEqual(window.quota_actions[0].text(), "Chargement des quotas…")
         client._handle_message({"id": second, "error": {"code": -32601, "message": "Method not found"}})
@@ -177,6 +228,24 @@ class DiscoveryTests(unittest.TestCase):
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"fixture")
             self.assertEqual(Path(app.find_codex()), binary)
+
+    def test_incomplete_npm_install_recovers_its_verified_backup(self):
+        desktop = "C:/Program Files/WindowsApps/OpenAI.Codex_1/app/resources/codex.exe"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app.shutil, "which", return_value=desktop), patch.object(app, "application_directory", return_value=Path(tmp)/"portable"), patch.dict(os.environ, {"CODEX_HOME": tmp, "LOCALAPPDATA": tmp, "APPDATA": tmp}):
+            parent = Path(tmp) / "npm/node_modules/@openai"
+            suffix = "node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+            backup = parent / ".codex-Ab123xyz"
+            binary = backup / suffix
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"fixture")
+            (backup / "package.json").write_text('{"name":"@openai/codex","version":"0.153.4"}', encoding="utf-8")
+            expected = parent / "codex" / suffix
+            self.assertEqual(Path(app.find_codex()), binary)
+            self.assertEqual(Path(app.find_codex(str(expected))), binary)
+            self.assertEqual(app.codex_npm_prefix(str(binary)), Path(tmp) / "npm")
+            expected.parent.mkdir(parents=True)
+            expected.write_bytes(b"fixture")
+            self.assertEqual(Path(app.find_codex()), expected)
 
     def test_explicit_missing_path_does_not_launch_another_installation(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app.shutil, "which") as which:

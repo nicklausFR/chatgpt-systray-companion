@@ -3,6 +3,26 @@
   <context>
     <name>Companion</name>
     <message>
+      <source>Autre réponse</source>
+      <translation>Other answer</translation>
+    </message>
+    <message>
+      <source>Envoyer la réponse</source>
+      <translation>Send answer</translation>
+    </message>
+    <message>
+      <source>Ignorer</source>
+      <translation>Dismiss</translation>
+    </message>
+    <message>
+      <source>Réponse non transmise. Vous pouvez réessayer.</source>
+      <translation>Answer not sent. You can try again.</translation>
+    </message>
+    <message>
+      <source>Saisir une réponse libre…</source>
+      <translation>Type your own answer…</translation>
+    </message>
+    <message>
       <source>
 
 Les fichiers n'ont pas pu être préparés : {error}
@@ -109,7 +129,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Codex was not found. Install the official engine and try again, or select your codex.exe file.</translation>
     </message>
     <message>
-      <source>Codex fonctionne. Connectez votre compte ChatGPT dans le navigateur pour commencer à discuter.</source>
+      <source>Codex fonctionne. Connectez-vous à ChatGPT dans votre navigateur pour commencer à discuter.</source>
       <translation>Codex is working. Sign in to your ChatGPT account in the browser to start chatting.</translation>
     </message>
     <message>
@@ -125,15 +145,15 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Codex is not responding. Try again or select another installation.</translation>
     </message>
     <message>
-      <source>Codex n’a pas démarré la réponse.</source>
-      <translation>Codex did not start the response.</translation>
+      <source>Codex n’a pas pu répondre.</source>
+      <translation>Codex couldn’t respond.</translation>
     </message>
     <message>
       <source>Codex n’a pas fourni d’adresse de connexion.</source>
       <translation>Codex did not provide a sign-in address.</translation>
     </message>
     <message>
-      <source>Codex n’a pas renvoyé d’identifiant de conversation.</source>
+      <source>Codex n’a pas renvoyé d’identifiant de discussion.</source>
       <translation>Codex did not return a conversation ID.</translation>
     </message>
     <message>
@@ -157,7 +177,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Codex account</translation>
     </message>
     <message>
-      <source>Compte connecté. Préparation de la conversation…</source>
+      <source>Compte connecté. Préparation de la discussion…</source>
       <translation>Signed in. Preparing the conversation…</translation>
     </message>
     <message>
@@ -173,15 +193,15 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Set up Codex…</translation>
     </message>
     <message>
-      <source>Connecter votre compte</source>
+      <source>Se connecter</source>
       <translation>Sign in to your account</translation>
     </message>
     <message>
-      <source>Connexion ChatGPT</source>
+      <source>Connexion à ChatGPT</source>
       <translation>ChatGPT sign-in</translation>
     </message>
     <message>
-      <source>Connexion ChatGPT requise</source>
+      <source>Connexion à ChatGPT requise</source>
       <translation>ChatGPT sign-in required</translation>
     </message>
     <message>
@@ -209,7 +229,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Copy response as raw Markdown</translation>
     </message>
     <message>
-      <source>Création d’une conversation…</source>
+      <source>Nouvelle discussion…</source>
       <translation>Starting a conversation…</translation>
     </message>
     <message>
@@ -229,7 +249,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Unpin</translation>
     </message>
     <message>
-      <source>Désépingler — masquer au clic à l'extérieur</source>
+      <source>Désépingler — masquer la fenêtre en cliquant ailleurs</source>
       <translation>Unpin — hide when clicking outside</translation>
     </message>
     <message>
@@ -293,7 +313,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
       <translation>Error</translation>
     </message>
     <message>
-      <source>Facultatives. Sauvegardées et appliquées dès le prochain message.</source>
+      <source>Ces instructions sont facultatives et s’appliqueront dès le prochain message.</source>
       <translation>Optional. Saved and applied from the next message.</translation>
     </message>
     <message>
@@ -393,7 +413,7 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
 {message}</translation>
     </message>
     <message>
-      <source>La conversation Codex n’est pas encore prête.</source>
+      <source>La discussion n’est pas encore prête.</source>
       <translation>The Codex conversation is not ready yet.</translation>
     </message>
     <message>
@@ -462,9 +482,11 @@ The files are incomplete. Ask the assistant to regenerate the complete files.
     </message>
     <message>
       <source>Modèle : {model_label}
-Réflexion : {effort_label}</source>
+Réflexion : {effort_label}
+Vitesse : {speed_label}</source>
       <translation>Model: {model_label}
-Reasoning: {effort_label}</translation>
+Reasoning: {effort_label}
+Speed: {speed_label}</translation>
     </message>
     <message>
       <source>Modèle et réflexion</source>
@@ -491,7 +513,7 @@ Reasoning: {effort_label}</translation>
       <translation>Options</translation>
     </message>
     <message>
-      <source>Ouverture de la connexion ChatGPT…</source>
+      <source>Ouverture de la page de connexion…</source>
       <translation>Opening ChatGPT sign-in…</translation>
     </message>
     <message>
@@ -659,7 +681,7 @@ Reasoning: {effort_label}</translation>
       <translation>{size} KB</translation>
     </message>
     <message>
-      <source>Échec de la connexion ChatGPT.</source>
+      <source>Échec de la connexion à ChatGPT.</source>
       <translation>ChatGPT sign-in failed.</translation>
     </message>
     <message>
@@ -685,6 +707,18 @@ Reasoning: {effort_label}</translation>
     <message>
       <source>Le processus Codex n’est pas actif.</source>
       <translation>The Codex process is not running.</translation>
+    </message>
+    <message>
+      <source>Chargement de l’image…</source>
+      <translation>Loading image…</translation>
+    </message>
+    <message>
+      <source>Chargement de l’image originale…</source>
+      <translation>Loading original…</translation>
+    </message>
+    <message>
+      <source>Aperçu uniquement · image originale indisponible</source>
+      <translation>Preview · original unavailable</translation>
     </message>
     <message>
       <source>Image indisponible · ouvrir le lien</source>
@@ -769,24 +803,24 @@ Reasoning: {effort_label}</translation>
       <translation>Delete all…</translation>
     </message>
     <message>
-      <source>Transmettre à Codex</source>
-      <translation>Send to Codex</translation>
+      <source>Poursuivre dans Codex</source>
+      <translation>Continue in Codex</translation>
     </message>
     <message>
       <source>Connecté</source>
       <translation>Connected</translation>
     </message>
     <message>
-      <source>Faible</source>
-      <translation>Low</translation>
+      <source>Vitesse</source>
+      <translation>Speed</translation>
     </message>
     <message>
-      <source>{caption}  ▾</source>
-      <translation>{caption}  ▾</translation>
+      <source>Standard</source>
+      <translation>Standard</translation>
     </message>
     <message>
-      <source>{model_label} · {effort_label}</source>
-      <translation>{model_label} · {effort_label}</translation>
+      <source>Rapide</source>
+      <translation>Fast</translation>
     </message>
     <message>
       <source>Compte ChatGPT</source>
@@ -863,6 +897,170 @@ Reasoning: {effort_label}</translation>
     <message>
       <source>Aucun résultat.</source>
       <translation>No results.</translation>
+    </message>
+    <message>
+      <source>Téléchargement des images…</source>
+      <translation>Downloading images…</translation>
+    </message>
+    <message>
+      <source>Ajouter une précision…</source>
+      <translation>Add a clarification…</translation>
+    </message>
+    <message>
+      <source>Précision</source>
+      <translation>Clarification</translation>
+    </message>
+    <message>
+      <source>Réponse mise à jour</source>
+      <translation>Updated response</translation>
+    </message>
+    <message>
+      <source>Envoyer la précision · Entrée</source>
+      <translation>Send clarification · Enter</translation>
+    </message>
+    <message>
+      <source>Envoyer la précision</source>
+      <translation>Send clarification</translation>
+    </message>
+    <message>
+      <source>Envoi en cours…</source>
+      <translation>Sending…</translation>
+    </message>
+    <message>
+      <source>Précision transmise…</source>
+      <translation>Clarification sent…</translation>
+    </message>
+    <message>
+      <source>Échec de l’envoi. Votre texte est conservé.</source>
+      <translation>Couldn’t send your message. Your text has been kept.</translation>
+    </message>
+    <message>
+      <source>Échec de l’envoi.
+{error}</source>
+      <translation>Couldn’t send your message.
+{error}</translation>
+    </message>
+    <message>
+      <source>Mise à jour</source>
+      <translation>Updates</translation>
+    </message>
+    <message>
+      <source>Au démarrage</source>
+      <translation>At startup</translation>
+    </message>
+    <message>
+      <source>Une fois par semaine</source>
+      <translation>Once a week</translation>
+    </message>
+    <message>
+      <source>Manuellement</source>
+      <translation>Manually</translation>
+    </message>
+    <message>
+      <source>Vérifier maintenant…</source>
+      <translation>Check now…</translation>
+    </message>
+    <message>
+      <source>Utiliser le modèle recommandé</source>
+      <translation>Use recommended model</translation>
+    </message>
+    <message>
+      <source>Impossible de vérifier les mises à jour de Codex.</source>
+      <translation>Could not check for Codex updates.</translation>
+    </message>
+    <message>
+      <source>Codex {version} est à jour.</source>
+      <translation>Codex {version} is up to date.</translation>
+    </message>
+    <message>
+      <source>Mise à jour de Codex</source>
+      <translation>Codex update</translation>
+    </message>
+    <message>
+      <source>Codex {latest} est disponible. Version installée : {installed}.</source>
+      <translation>Codex {latest} is available. Installed version: {installed}.</translation>
+    </message>
+    <message>
+      <source>Mettre à jour</source>
+      <translation>Update</translation>
+    </message>
+    <message>
+      <source>Instructions de mise à jour…</source>
+      <translation>Update instructions…</translation>
+    </message>
+    <message>
+      <source>Téléchargement et installation de Codex {version}…</source>
+      <translation>Downloading and installing Codex {version}…</translation>
+    </message>
+    <message>
+      <source>Préparation de la mise à jour…</source>
+      <translation>Preparing the update…</translation>
+    </message>
+    <message>
+      <source>Vérification de la version installée et reconnexion…</source>
+      <translation>Checking the installed version and reconnecting…</translation>
+    </message>
+    <message>
+      <source>Reconnexion à Codex {version}…</source>
+      <translation>Reconnecting to Codex {version}…</translation>
+    </message>
+    <message>
+      <source>Temps écoulé · {minutes}:{seconds:02d}</source>
+      <translation>Elapsed time · {minutes}:{seconds:02d}</translation>
+    </message>
+    <message>
+      <source>Taille du téléchargement · {size}</source>
+      <translation>Download size · {size}</translation>
+    </message>
+    <message>
+      <source>Archive Windows · {size}</source>
+      <translation>Windows archive · {size}</translation>
+    </message>
+    <message>
+      <source>Taille du téléchargement indisponible.</source>
+      <translation>Download size unavailable.</translation>
+    </message>
+    <message>
+      <source>Téléchargement de Codex {version}…</source>
+      <translation>Downloading Codex {version}…</translation>
+    </message>
+    <message>
+      <source>Installation de Codex {version}…</source>
+      <translation>Installing Codex {version}…</translation>
+    </message>
+    <message>
+      <source>{received} / {total} · {elapsed}</source>
+      <translation>{received} / {total} · {elapsed}</translation>
+    </message>
+    <message>
+      <source>La mise à jour de Codex n’a pas abouti. Réessayez depuis Options ou ouvrez le guide d’installation.</source>
+      <translation>The Codex update failed. Try again from Options or open the installation guide.</translation>
+    </message>
+    <message>
+      <source>{size}
+La version stable sera installée via npm.</source>
+      <translation>{size}
+The stable version will be installed via npm.</translation>
+    </message>
+    <message>
+      <source>Le téléchargement de Codex a échoué.</source>
+      <translation>The Codex download failed.</translation>
+    </message>
+    <message>
+      <source>Impossible de démarrer l’installateur de Codex.</source>
+      <translation>Could not start the Codex installer.</translation>
+    </message>
+    <message>
+      <source>L’installateur s’est arrêté avec le code {code}.</source>
+      <translation>The installer exited with code {code}.</translation>
+    </message>
+    <message>
+      <source>npm a terminé, mais son nouveau binaire Codex est introuvable.</source>
+      <translation>npm finished, but its new Codex executable could not be found.</translation>
+    </message>
+    <message>
+      <source>Le moteur a redémarré en version {actual}, alors que la version {expected} était attendue.</source>
+      <translation>The engine restarted on version {actual}. Version {expected} was expected.</translation>
     </message>
   </context>
 </TS>

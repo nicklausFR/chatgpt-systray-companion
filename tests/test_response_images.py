@@ -4,10 +4,11 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QPoint, QSettings, Qt, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QSettings, Qt, QUrl
 from PySide6.QtGui import QColor, QImage, QTextCursor, QTextDocument
+from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -19,6 +20,10 @@ QT.setQuitOnLastWindowClosed(False)
 
 
 class ResponseImageTests(unittest.TestCase):
+    commons_file = "2015_European_Artistic_Gymnastics_Championships_-_Rings_-_Denis_Ablyazin_10.jpg"
+    original = f"https://upload.wikimedia.org/wikipedia/commons/0/09/{commons_file}"
+    thumbnail = f"https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/{commons_file}/960px-{commons_file}"
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
@@ -111,3 +116,106 @@ class ResponseImageTests(unittest.TestCase):
         image_format = next(fmt for _pos, _length, fmt in self.transcript._image_fragments() if fmt.name() == key)
         self.assertLessEqual(image_format.width(), self.transcript.viewport().width() - 12)
         self.assertIn("Enregistrer le fichier", self.transcript.toPlainText())
+
+    @staticmethod
+    def network_reply(url, body=b"", error=QNetworkReply.NoError):
+        reply = Mock(spec=QNetworkReply)
+        reply.url.return_value = QUrl(url)
+        reply.error.return_value = error
+        reply.readAll.return_value = body
+        reply.bytesAvailable.return_value = len(body)
+        return reply
+
+    @staticmethod
+    def photo_bytes(width=64, height=48):
+        buffer = QBuffer()
+        buffer.open(QIODevice.WriteOnly)
+        photo = QImage(width, height, QImage.Format_RGB32)
+        photo.fill(QColor("#2563eb"))
+        photo.save(buffer, "PNG")
+        return buffer.data()
+
+    def test_commons_thumbnail_keeps_markdown_and_click_loads_full_photo(self):
+        markdown = (f"Photo : [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:{self.commons_file})."
+                    f"\n\n![Planche aux anneaux]({self.original})")
+        small = self.network_reply(self.thumbnail, self.photo_bytes(960, 640))
+        large = self.network_reply(self.original, self.photo_bytes(2400, 1600))
+        with patch.object(self.transcript._network, "get", side_effect=[small, large]) as get:
+            self.render(markdown)
+            self.assertEqual(get.call_args.args[0].url(), QUrl(self.thumbnail))
+            loading = self.transcript.document().resource(QTextDocument.ImageResource, QUrl(self.original))
+            self.assertGreater(loading.width(), 1)
+            small.finished.connect.call_args.args[0]()
+            self.assertEqual(self.transcript._images[self.original].width(), 960)
+            self.assertEqual(get.call_count, 1)
+            position, _, fmt = self.transcript._image_fragments()[0]
+            cursor = QTextCursor(self.transcript.document())
+            cursor.setPosition(position)
+            self.assertEqual(cursor.currentFrame().frameFormat().property(app.RESPONSE_MARKDOWN_PROPERTY), markdown)
+            rect = self.transcript.document().documentLayout().blockBoundingRect(cursor.block())
+            point = QPoint(int(rect.left() + fmt.width() / 2), int(rect.top() + fmt.height() / 2))
+            QTest.mouseClick(self.transcript.viewport(), Qt.LeftButton, pos=point)
+            preview = self.transcript._image_preview
+            self.assertEqual(preview.image_label.pixmap().width(), 960)
+            self.assertEqual(get.call_args.args[0].url(), QUrl(self.original))
+            large.finished.connect.call_args.args[0]()
+            self.assertEqual(preview.image_label.pixmap().size(), self.image.size())
+            self.assertEqual(self.transcript._images[self.original].size(), self.image.size())
+            self.assertNotIn(self.original, self.transcript._thumbnails)
+
+    def test_missing_thumbnail_falls_back_to_direct_image(self):
+        small = self.network_reply(self.thumbnail, b"not an image")
+        original = self.network_reply(self.original, self.photo_bytes())
+        with patch.object(self.transcript._network, "get", side_effect=[small, original]) as get:
+            self.render(f"![Planche]({self.original})")
+            small.finished.connect.call_args.args[0]()
+            original.finished.connect.call_args.args[0]()
+        self.assertEqual([call.args[0].url().toString() for call in get.call_args_list],
+                         [self.thumbnail, self.original])
+        self.assertEqual(self.transcript._images[self.original].width(), 64)
+
+    def test_unavailable_original_keeps_thumbnail(self):
+        small = self.network_reply(self.thumbnail, self.photo_bytes())
+        original = self.network_reply(self.original, error=QNetworkReply.TimeoutError)
+        with patch.object(self.transcript._network, "get", side_effect=[small, original]):
+            self.render(f"![Planche]({self.original})")
+            small.finished.connect.call_args.args[0]()
+            self.transcript.show_image(self.transcript._images[self.original], self.original)
+            original.finished.connect.call_args.args[0]()
+        self.assertEqual(self.transcript._images[self.original].width(), 64)
+        self.assertEqual(self.transcript._image_preview.image_label.pixmap().width(), 64)
+        self.assertFalse(self.transcript._pending_images)
+
+    def test_only_direct_commons_photos_use_thumbnail(self):
+        for url in (self.thumbnail, self.original + "?size=full", self.original + ".gif",
+                    self.original.replace("upload.wikimedia.org", "example.invalid")):
+            self.assertIsNone(app.commons_thumbnail(QUrl(url)))
+
+    def test_failed_image_is_replaced_by_the_source_pages_photo(self):
+        original = "https://cdn.example.invalid/blocked.png"
+        source = "https://example.invalid/products/tongs"
+        fallback_url = "https://example.invalid/photos/tongs.png"
+        replies = [self.network_reply(original, error=QNetworkReply.ContentAccessDenied),
+                   self.network_reply(source, b'<meta content="/photos/tongs.png" property="og:image">'),
+                   self.network_reply(fallback_url, self.photo_bytes())]
+        with patch.object(self.transcript._network, "get", side_effect=replies) as get:
+            self.render(f"[Voir la source]({source})\n\n![Pince]({original})")
+            for reply in replies:
+                reply.finished.connect.call_args.args[0]()
+        self.assertEqual([call.args[0].url().toString() for call in get.call_args_list],
+                         [original, source, fallback_url])
+        self.assertEqual(self.transcript._images[original].width(), 64)
+        self.assertTrue(self.transcript.document().find(str(app.tr("Image indisponible · ouvrir le lien"))).isNull())
+
+    def test_when_page_is_blocked_the_image_fallback_links_to_the_source(self):
+        original = "https://cdn.example.invalid/blocked.png"
+        source = "https://example.invalid/products/tongs"
+        replies = [self.network_reply(url, error=QNetworkReply.ContentAccessDenied) for url in (original, source)]
+        with patch.object(self.transcript._network, "get", side_effect=replies) as get:
+            self.render(f"[Voir la source]({source})\n\n![Pince]({original})")
+            for reply in replies:
+                reply.finished.connect.call_args.args[0]()
+        self.assertEqual(get.call_count, 2)
+        link = self.transcript.document().find(str(app.tr("Image indisponible · ouvrir le lien")))
+        self.assertFalse(link.isNull())
+        self.assertEqual(link.charFormat().anchorHref(), source)

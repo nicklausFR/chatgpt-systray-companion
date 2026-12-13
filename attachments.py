@@ -2,18 +2,24 @@ from __future__ import annotations
 
 from ui_preferences import tr, ui_text, ui_color, themed_stylesheet
 
+import re
 from base64 import b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event
 from typing import Any
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from PySide6.QtCore import QBuffer, QIODevice, QMimeData, QObject, QRunnable, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QImageReader, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QMimeData, QObject, QRunnable, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QImageReader, QPainter, QPixmap, QTextDocument
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QStyle, QToolButton, QVBoxLayout
+
+
+LINKED_IMAGE_FORMATS = {b"bmp", b"gif", b"ico", b"jpeg", b"png", b"tiff", b"webp"}
+LINKED_IMAGE_EXTENSIONS = {f".{image_format.decode()}" for image_format in LINKED_IMAGE_FORMATS} | {".jpg", ".jfif", ".tif"}
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,7 @@ class Attachment:
     content: list[dict[str, Any]]
     detail: str
     preview: QImage | None = None
+    source_url: str | None = None
 
 
 def attachment_badge(attachment: Attachment) -> QImage:
@@ -61,6 +68,29 @@ def local_paths_from_mime(mime: QMimeData) -> list[Path]:
     if mime.hasUrls() and all(url.isLocalFile() for url in mime.urls()):
         return [Path(url.toLocalFile()) for url in mime.urls()]
     return local_paths_from_text(mime.text()) if mime.hasText() else []
+
+
+def linked_image_urls(text: str) -> list[QUrl]:
+    if "http" not in text.lower():
+        return []
+    document = QTextDocument()
+    document.setMarkdown(text, QTextDocument.MarkdownDialectGitHub | QTextDocument.MarkdownNoHTML)
+    urls: dict[QUrl, None] = {}
+    block = document.begin()
+    while block.isValid():
+        fragment = block.begin()
+        while not fragment.atEnd():
+            char_format = fragment.fragment().charFormat()
+            fragment += 1
+            is_image = char_format.isImageFormat()
+            link = char_format.toImageFormat().name() if is_image else char_format.anchorHref()
+            url = QUrl(link, QUrl.StrictMode)
+            if (url.isValid() and url.scheme() in ("http", "https") and url.host() and not url.userInfo()
+                    and (is_image or Path(url.path()).suffix.lower() in LINKED_IMAGE_EXTENSIONS)):
+                url.setFragment(None)
+                urls[url] = None
+        block = block.next()
+    return list(urls)
 
 
 def _image_content(image: QImage) -> dict[str, Any]:
@@ -167,6 +197,87 @@ def prepare_attachment(source: Path | QImage, name: str | None = None, cancelled
         kind = tr("Texte")
     content = [{"type": "text", "text": f"Contenu de la pièce jointe {path.name}\n\n{text}"}]
     return Attachment(path.name, path, content, tr("{kind} · {size}").format(kind=kind, size=size))
+
+
+def prepare_linked_image(url: QUrl, data: QByteArray) -> Attachment | None:
+    buffer = QBuffer()
+    buffer.setData(data)
+    buffer.open(QIODevice.ReadOnly)
+    reader = QImageReader(buffer)
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if bytes(reader.format()) not in LINKED_IMAGE_FORMATS or not size.isValid() or size.width() * size.height() > 24_000_000:
+        return None
+    image = reader.read()
+    if image.isNull():
+        return None
+    if max(image.width(), image.height()) > 2048:
+        image = image.scaled(QSize(2048, 2048), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(url.fileName()).stem).strip("-._")[:80]
+    attachment = prepare_attachment(image, f"{stem or 'image'}.png")
+    return replace(attachment, source_url=url.toString(QUrl.FullyEncoded))
+
+
+class LinkedImageDownload(QObject):
+    finished = Signal(object, object)
+    MAX_IMAGES = 4
+    MAX_BYTES = 8 * 1024 * 1024
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._network = QNetworkAccessManager(self)
+        self._network.setRedirectPolicy(QNetworkRequest.NoLessSafeRedirectPolicy)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._abort_replies)
+        self._replies: dict[QNetworkReply, QUrl] = {}
+        self._images: dict[QUrl, Attachment | None] = {}
+
+    def start(self, urls: list[QUrl]) -> None:
+        self._images = dict.fromkeys(urls)
+        for url in urls[:self.MAX_IMAGES]:
+            request = QNetworkRequest(url)
+            request.setMaximumRedirectsAllowed(5)
+            for attribute in (QNetworkRequest.Attribute.CookieLoadControlAttribute, QNetworkRequest.Attribute.CookieSaveControlAttribute,
+                              QNetworkRequest.Attribute.AuthenticationReuseAttribute):
+                request.setAttribute(attribute, QNetworkRequest.Manual)
+            request.setRawHeader(b"Accept", b"image/*")
+            reply = self._network.get(request)
+            self._replies[reply] = url
+            reply.setReadBufferSize(self.MAX_BYTES + 1)
+            reply.readyRead.connect(lambda response=reply: self._check_size(response))
+            reply.finished.connect(lambda response=reply: self._reply_finished(response))
+        self._timer.start(15000)
+
+    def _check_size(self, reply: QNetworkReply) -> None:
+        if reply.bytesAvailable() > self.MAX_BYTES:
+            reply.abort()
+
+    def _reply_finished(self, reply: QNetworkReply) -> None:
+        url = self._replies.pop(reply, None)
+        if url is not None and reply.error() == QNetworkReply.NoError and 0 < reply.bytesAvailable() <= self.MAX_BYTES:
+            try:
+                self._images[url] = prepare_linked_image(url, reply.readAll())
+            except ValueError:
+                pass
+        reply.deleteLater()
+        if url is not None and not self._replies:
+            self._timer.stop()
+            images, self._images = self._images, {}
+            self.finished.emit([image for image in images.values() if image is not None],
+                               [url.toString(QUrl.FullyEncoded) for url, image in images.items() if image is None])
+
+    def _abort_replies(self) -> None:
+        for reply in list(self._replies):
+            reply.abort()
+
+    def cancel(self) -> bool:
+        self._timer.stop()
+        replies, self._replies = self._replies, {}
+        self._images.clear()
+        for reply in replies:
+            reply.abort()
+        return bool(replies)
 
 
 class AttachmentSignals(QObject):

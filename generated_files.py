@@ -15,6 +15,7 @@ from pathlib import Path, PureWindowsPath
 
 MAX_FILES = 200
 MAX_BYTES = 20 * 1024 * 1024
+VISUALIZATION_DIRECTIVE = re.compile(r"\ue200visualize\ue202([^\ue200\ue201\r\n]+)\ue201")
 
 
 @dataclass(frozen=True)
@@ -119,14 +120,36 @@ def check_bundle(bundle: GeneratedBundle) -> GeneratedBundle:
     return bundle
 
 
-def parse_response(markdown: str) -> ParsedResponse:
+def _visualization_markdown(match: re.Match[str], workspace: Path) -> str:
+    try:
+        payload = json.loads(match[1])
+    except json.JSONDecodeError:
+        return match[0]
+    path = payload.get("path") if isinstance(payload, dict) else None
+    if not isinstance(path, str) or not path:
+        return match[0]
+    source = workspace / path
+    label = re.sub(r"([\\\[\]`*_~&|])", r"\\\1", source.name)
+    if source.suffix.lower() not in (".html", ".htm") or not source.is_relative_to(workspace):
+        return label
+    try:
+        target = checked_source(GeneratedFile(source.name, source=source, source_root=workspace))
+    except (OSError, ValueError, RuntimeError):
+        return label
+    return f"[{label}]({target.as_uri()})"
+
+
+def parse_response(markdown: str, *, workspace: Path | None = None) -> ParsedResponse:
     lines = markdown.splitlines(keepends=True)
     visible, bundles = [], []
     index = 0
     while index < len(lines):
         opening = re.match(r"^[ \t]{0,3}(`{3,}|~{3,})[ \t]*([^\r\n]*)", lines[index])
         if opening is None:
-            visible.append(lines[index])
+            line = lines[index]
+            if workspace is not None:
+                line = VISUALIZATION_DIRECTIVE.sub(lambda match: _visualization_markdown(match, workspace), line)
+            visible.append(line)
             index += 1
             continue
         fence, language = opening.groups()

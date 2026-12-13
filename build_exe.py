@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QBuffer, QIODevice, QLibraryInfo
+from PySide6.QtCore import QBuffer, QIODevice, QLibraryInfo, QLockFile
 from PySide6.QtWidgets import QApplication
 
 from app import APP_EXECUTABLE, APP_NAME, APP_VERSION, MainWindow
+from windows_startup import STARTUP_EXECUTABLE, activate_pending_executable, pending_executable
 
 
 def write_icon(path: Path) -> None:
@@ -32,6 +35,14 @@ def write_icon(path: Path) -> None:
     path.write_bytes(header + directory + b"".join(data for _, data in images))
 
 
+def publish_executable(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".companion-", dir=destination.parent) as temporary_directory:
+        staged = Path(temporary_directory) / destination.name
+        shutil.copy2(source, staged)
+        os.replace(staged, destination)
+
+
 def main() -> int:
     if sys.platform != "win32":
         raise SystemExit("Cette compilation doit être exécutée sous Windows.")
@@ -42,6 +53,10 @@ def main() -> int:
     distribution = args.dist_dir.resolve()
     build = root / "build"
     build.mkdir(exist_ok=True)
+    build_lock = QLockFile(str(build / "companion-build.lock"))
+    build_lock.setStaleLockTime(0)
+    if not build_lock.tryLock(0):
+        raise SystemExit("Impossible de verrouiller le dossier de compilation. Vérifiez qu'une autre compilation n'est pas en cours.")
     subprocess.run([sys.executable, "-B", str(root / "translations/build_catalogs.py")], cwd=root, check=True)
     application = QApplication([])
     icon = build / f"{APP_EXECUTABLE}.ico"
@@ -65,17 +80,27 @@ def main() -> int:
     )
     environment = os.environ.copy()
     environment["PYINSTALLER_CONFIG_DIR"] = str(build / "cache")
-    subprocess.run(
-        [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
-         "--name", APP_EXECUTABLE, "--icon", str(icon), "--version-file", str(version_file),
-         "--distpath", str(distribution), "--workpath", str(build / "pyinstaller"),
-         "--specpath", str(build), "--noupx", "--exclude-module", "PyQt5",
-         "--add-data", f"{root / 'translations/companion_en.qm'};translations",
-         "--add-data", f"{Path(QLibraryInfo.path(QLibraryInfo.TranslationsPath)) / 'qtbase_fr.qm'};translations",
-         "--exclude-module", "PyQt6", "--exclude-module", "PySide2", str(root / "app.py")],
-        cwd=root, env=environment, check=True,
-    )
-    print(f"Exécutable prêt : {distribution / (APP_EXECUTABLE + '.exe')}")
+    with TemporaryDirectory(prefix="dist-", dir=build) as temporary_directory:
+        subprocess.run(
+            [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
+             "--name", APP_EXECUTABLE, "--icon", str(icon), "--version-file", str(version_file),
+             "--distpath", temporary_directory, "--workpath", str(build / "pyinstaller"),
+             "--specpath", str(build), "--noupx", "--exclude-module", "PyQt5",
+             "--add-data", f"{root / 'translations/companion_en.qm'};translations",
+             "--add-data", f"{Path(QLibraryInfo.path(QLibraryInfo.TranslationsPath)) / 'qtbase_fr.qm'};translations",
+             "--exclude-module", "PyQt6", "--exclude-module", "PySide2", str(root / "app.py")],
+            cwd=root, env=environment, check=True,
+        )
+        executable = Path(temporary_directory) / f"{APP_EXECUTABLE}.exe"
+        destination = distribution / executable.name
+        if destination != STARTUP_EXECUTABLE:
+            publish_executable(executable, destination)
+            print(f"Exécutable prêt : {destination}")
+        publish_executable(executable, pending_executable(STARTUP_EXECUTABLE))
+        if activate_pending_executable(STARTUP_EXECUTABLE):
+            print(f"Exécutable de démarrage prêt : {STARTUP_EXECUTABLE}")
+        else:
+            print("La nouvelle compilation sera activée au prochain démarrage de Companion par Windows.")
     application.quit()
     return 0
 

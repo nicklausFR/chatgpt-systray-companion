@@ -14,8 +14,8 @@ TRANSLATIONS = Path(__file__).resolve().parent / "translations"
 UI_TEXT_PROPERTY = QTextFormat.UserProperty + 20
 # The existing dark palette is also the canonical palette for stored styles.
 LIGHT_COLORS = dict(zip(
-    "#202020 #202830 #252525 #282828 #2c2c2c #303030 #333333 #343434 #3a3a3a #404040 #435363 #444444 #454545 #465b74 #484848 #4a4a4a #505050 #575757 #626262 #656565 #666666 #777777 #858585 #a0a0a0 #a5a5a5 #a5c9af #a8abb1 #a8c7fa #aaaaaa #b4b4b4 #b5b5b5 #c0e5ca #c7c7c7 #cccccc #d4d4d4 #dedede #ececec #ededed #eeeeee #f0a0a0 #ffffff".split(),
-    "#f2f2f2 #edf4fc #fafafa #f6f6f6 #f7f7f7 #efefef #f0f0f0 #e9e9e9 #e3e3e3 #d8d8d8 #a8bed5 #dfdfdf #cfcfcf #c4daf5 #cecece #d5d5d5 #b8b8b8 #b0b0b0 #999999 #aaaaab #969696 #777777 #707070 #606060 #626263 #28733f #606875 #175ab0 #646464 #555555 #545454 #185a30 #8a8a8a #454546 #363636 #303031 #242424 #222222 #202021 #a82222 #111111".split(),
+    "#202020 #202830 #252525 #282828 #2c2c2c #303030 #333333 #343434 #3a3a3a #404040 #435363 #444444 #454545 #465b74 #484848 #4a4a4a #505050 #575757 #626262 #656565 #666666 #777777 #858585 #a0a0a0 #a5a5a5 #a5c9af #a8abb1 #a8c7fa #aaaaaa #b4b4b4 #b5b5b5 #c0e5ca #c7c7c7 #cccccc #d4d4d4 #dedede #ececec #ededed #eec27d #eeeeee #f0a0a0 #ffffff".split(),
+    "#f2f2f2 #edf4fc #fafafa #f6f6f6 #f7f7f7 #efefef #f0f0f0 #e9e9e9 #e3e3e3 #d8d8d8 #a8bed5 #dfdfdf #cfcfcf #c4daf5 #cecece #d5d5d5 #b8b8b8 #b0b0b0 #999999 #aaaaab #969696 #777777 #707070 #606060 #626263 #28733f #606875 #175ab0 #646464 #555555 #545454 #185a30 #8a8a8a #454546 #363636 #303031 #242424 #222222 #8b4e17 #202021 #a82222 #111111".split(),
     strict=True,
 ))
 

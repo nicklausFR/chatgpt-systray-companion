@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt, QUrl
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
@@ -109,6 +109,40 @@ class HistoryWindowTests(unittest.TestCase):
                 return
             QTest.qWait(25)
         self.fail("History search did not finish")
+
+    def test_visualization_opens_from_live_response_and_restored_history(self):
+        path = self.window.client.artifacts.current / "work" / "Pince en buis (été).html"
+        path.parent.mkdir()
+        path.write_text("<!doctype html><p>Visualisation</p>", encoding="utf-8")
+        directive = "\ue200visualize\ue202" + json.dumps({"path": path.as_posix()}) + "\ue201"
+        key = self._send("Voir la pince", f"Voici le schéma.\n\n{directive}")
+        expected = QUrl(path.as_uri())
+
+        def verify_link():
+            transcript = self.window.transcript
+            self.window.show()
+            found = transcript.document().find(path.name)
+            self.assertFalse(found.isNull())
+            self.assertNotIn("visualize", transcript.toPlainText())
+            target = QUrl(found.charFormat().anchorHref())
+            self.assertEqual(target, expected)
+            self.assertEqual(Path(target.toLocalFile()), path)
+            found.setPosition(found.selectionStart())
+            markdown = found.currentFrame().frameFormat().property(app.RESPONSE_MARKDOWN_PROPERTY)
+            self.assertIn(f"[{path.name}]({path.as_uri()})", markdown)
+            transcript.setTextCursor(found)
+            transcript.ensureCursorVisible()
+            point = transcript.cursorRect(found).center() + QPoint(5, 0)
+            self.assertEqual(QUrl(transcript.anchorAt(point)), expected)
+            with patch.object(app.QDesktopServices, "openUrl") as open_url:
+                QTest.mouseClick(transcript.viewport(), Qt.LeftButton, pos=point)
+            open_url.assert_called_once_with(expected)
+
+        verify_link()
+        self.window._shutdown()
+        self.window = self._window()
+        self.assertTrue(self.window._restore_chat(key))
+        verify_link()
 
     def test_selecting_an_entry_restores_the_main_window_and_continues_with_context(self):
         reply = "[Fichier](./exports/m%C3%AAme%20fichier.bin)"
