@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSettings, QTimer, Qt, QUrl
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMimeData, QSettings, QTimer, Qt, QUrl
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QTextCursor, QTextFormat
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QRadioButton, QScrollArea
@@ -184,6 +184,41 @@ class ComposerTests(unittest.TestCase):
         self.assertTrue(window.send_button.isHidden())
         self.assertFalse(window.stop_button.isHidden())
         self.assertIs(window.stop_button.parent(), window.composer)
+
+    def test_terminal_paths_stay_text_on_paste_and_send(self):
+        window = self.window
+        path = Path(self.temp.name) / "adb.exe"
+        path.write_bytes(b"MZ\x00")
+        for text in (str(path), f'"{path}"', path.as_uri(), f"{path}\n{path}"):
+            with self.subTest(text=text), patch.object(window, "_queue_attachment") as queue, \
+                    patch.object(window, "_send_prepared") as send:
+                window.input.clear()
+                mime = QMimeData()
+                mime.setText(text)
+                window.input.insertFromMimeData(mime)
+                self.assertEqual(window.input.toPlainText(), text)
+                QTest.keyClick(window.input, Qt.Key_Return)
+                send.assert_called_once_with(text, [])
+                queue.assert_not_called()
+
+    def test_pasted_files_and_images_still_create_attachments(self):
+        window = self.window
+        path = Path(self.temp.name) / "document.txt"
+        path.touch()
+        files = QMimeData()
+        files.setUrls([QUrl.fromLocalFile(str(path))])
+        picture = QMimeData()
+        image = QImage(4, 4, QImage.Format_ARGB32)
+        image.fill(Qt.red)
+        picture.setImageData(image)
+        with patch.object(window, "_queue_attachment") as queue:
+            window.input.insertFromMimeData(files)
+            queue.assert_called_once_with(path.resolve(), path.name)
+            queue.reset_mock()
+            window.input.insertFromMimeData(picture)
+            queue.assert_called_once()
+            self.assertEqual(queue.call_args.args[0], image)
+        self.assertEqual(window.input.toPlainText(), "")
 
     def _start_turn(self):
         window = self.window

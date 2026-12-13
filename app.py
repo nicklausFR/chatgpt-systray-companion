@@ -88,7 +88,7 @@ from PySide6.QtWidgets import (
 
 from attachments import (
     Attachment, AttachmentLoader, AttachmentRow, LinkedImageDownload, attachment_badge,
-    linked_image_urls, local_paths_from_mime, local_paths_from_text,
+    linked_image_urls, local_paths_from_mime,
 )
 from artifact_workspace import ArtifactWorkspace
 from codex_check import CodexProbe, CodexRelease, CodexUpdates, codex_npm_backup_version, codex_npm_prefix, codex_update_command, codex_version_key
@@ -2114,7 +2114,6 @@ class MainWindow(QMainWindow):
         self._attachment_jobs: dict[str, AttachmentLoader] = {}
         self._linked_image_download = LinkedImageDownload(self)
         self._linked_image_download.finished.connect(self._linked_images_ready)
-        self._send_after_prepare = False
         self.setAcceptDrops(True)
 
         self.account_action = ui_text(QAction(self), 'setText', tr("Connexion en cours…"))
@@ -3233,12 +3232,7 @@ class MainWindow(QMainWindow):
             return
         self._attachments[key] = attachment
         row.set_result(attachment, error)
-        if error:
-            self._send_after_prepare = False
         self._update_attachment_area()
-        if self._send_after_prepare and all(self._attachments.values()):
-            self._send_after_prepare = False
-            QTimer.singleShot(0, self._send)
 
     def _remove_attachment(self, key: str) -> None:
         job = self._attachment_jobs.get(key)
@@ -3252,7 +3246,6 @@ class MainWindow(QMainWindow):
 
     def _clear_attachments(self) -> None:
         self._linked_image_download.cancel()
-        self._send_after_prepare = False
         for key in list(self._attachment_rows):
             self._remove_attachment(key)
 
@@ -3822,12 +3815,6 @@ class MainWindow(QMainWindow):
             return
         if not text and not self._attachments:
             return
-        paths = local_paths_from_text(text)
-        if paths:
-            self.input.clear()
-            self._add_files(paths)
-            self._send_after_prepare = True
-            text = ""
         if any(attachment is None for attachment in self._attachments.values()):
             return
         attachments = [attachment for attachment in self._attachments.values() if attachment is not None]
@@ -4008,7 +3995,6 @@ class MainWindow(QMainWindow):
             except OSError as error:
                 self._warn_history(error)
         if wire_text is None:
-            self._send_after_prepare = False
             self.input.clear()
         turn_key = self._history_turn.path.name if self._history_turn is not None else None
         self._append_question(text, attachments, turn_key)

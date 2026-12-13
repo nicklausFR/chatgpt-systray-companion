@@ -50,24 +50,11 @@ def attachment_badge(attachment: Attachment) -> QImage:
     return image
 
 
-def local_paths_from_text(text: str) -> list[Path]:
-    paths = []
-    for line in text.strip().splitlines():
-        value = line.strip().strip('"')
-        url = QUrl(value)
-        if url.isLocalFile():
-            paths.append(Path(url.toLocalFile()))
-        elif Path(value).is_absolute() and Path(value).is_file():
-            paths.append(Path(value))
-        else:
-            return []
-    return paths
-
-
 def local_paths_from_mime(mime: QMimeData) -> list[Path]:
-    if mime.hasUrls() and all(url.isLocalFile() for url in mime.urls()):
-        return [Path(url.toLocalFile()) for url in mime.urls()]
-    return local_paths_from_text(mime.text()) if mime.hasText() else []
+    urls = mime.urls() if mime.hasUrls() else []
+    if not all(url.isLocalFile() for url in urls):
+        return []
+    return [Path(url.toLocalFile()) for url in urls]
 
 
 def linked_image_urls(text: str) -> list[QUrl]:
